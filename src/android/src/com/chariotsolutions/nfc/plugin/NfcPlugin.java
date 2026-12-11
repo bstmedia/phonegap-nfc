@@ -80,7 +80,7 @@ public class NfcPlugin extends CordovaPlugin {
     private Intent savedIntent = null;
 
     private CallbackContext readerModeCallback;
-    private CallbackContext channelCallback;
+	private volatile CallbackContext channelCallback;
 
     @Override
     public boolean execute(String action, JSONArray data, CallbackContext callbackContext) throws JSONException {
@@ -603,21 +603,28 @@ public class NfcPlugin extends CordovaPlugin {
     }
 
     // Send the event data through a channel so the JavaScript side can fire the event
-    private void sendEvent(String type, JSONObject tag) {
+	private void sendEvent(String type, JSONObject tag) {
 
-        try {
-            JSONObject event = new JSONObject();
-            event.put("type", type);       // TAG_DEFAULT, NDEF, NDEF_MIME, NDEF_FORMATABLE
-            event.put("tag", tag);         // JSON representing the NFC tag and NDEF messages
+		CallbackContext callback = channelCallback;
 
-            PluginResult result = new PluginResult(PluginResult.Status.OK, event);
-            result.setKeepCallback(true);
-            channelCallback.sendPluginResult(result);
-        } catch (JSONException e) {
-            Log.e(TAG, "Error sending NFC event through the channel", e);
-        }
+		if (callback == null) {
+			Log.w(TAG, "NFC event ignored: channelCallback not initialized");
+			return;
+		}
 
-    }
+		try {
+			JSONObject event = new JSONObject();
+			event.put("type", type);
+			event.put("tag", tag);
+
+			PluginResult result = new PluginResult(PluginResult.Status.OK, event);
+			result.setKeepCallback(true);
+			callback.sendPluginResult(result);
+
+		} catch (JSONException e) {
+			Log.e(TAG, "Error sending NFC event through the channel", e);
+		}
+	}
 
     private void fireNdefEvent(String type, Ndef ndef, Parcelable[] messages) {
         JSONObject json = buildNdefJSON(ndef, messages);
